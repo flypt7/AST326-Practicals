@@ -1,0 +1,383 @@
+\documentclass[twocolumn]{aastex702}
+
+\usepackage{minted}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{subfig}
+\usepackage{amsmath}
+\usepackage[toc,page]{appendix}
+\usepackage[utf8]{inputenc}
+\usepackage{hyperref}
+\usepackage[dvipsnames]{xcolor}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=blue,
+    citecolor=blue,
+}
+
+% extra packages that help with table formatting, scientific notation and bib formatting
+\usepackage{booktabs}
+\renewcommand{\arraystretch}{1}
+\usepackage{siunitx}
+\usepackage{natbib}
+\bibliographystyle{aasjournalv7}
+
+\begin{document}
+
+\title{AST326Y1 Practical 3 Report: Thermal Radiation \& the Statistics of Noise}
+
+\author{Luna Sarrazin}
+\affiliation{AST326Y1 2026-2027 Group H, University of Toronto}
+\email[show]{thomas.sarrazin@mail.utoronto.ca}
+
+\author{Ömer Can Caner}
+\affiliation{AST326Y1 2026-2027 Group H, University of Toronto}
+\email{omer.caner@mail.utoronto.ca}
+
+\author{Guillaume Lamotte}
+\affiliation{AST326Y1 2026-2027 Group H, University of Toronto}
+\email{guillaume.lamotte@mail.utoronto.ca}
+
+\author{Cooper Lewis}
+\affiliation{AST326Y1 2026-2027 Group H, University of Toronto}
+\email{cooper.lewis@mail.utoronto.ca}
+
+	\begin{abstract}
+
+		Radio signal is a fundamental part of astronomy and cosmology, with one of its most famous consequences being the discovery of the cosmic microwave background (CMB) in 1965. Signals can be captured using radio receivers tailors to the task. However, to properly investigate and analyze radio signals, it is necessary to calibrate this receiver.
+		
+		In this report, we focus on radio signal data collected using an AirSpy device. We delve into the conversion of raw potential data into power and estimate its statistical error with the radiometer equation. We find that potential samples are normally distributed, and that therefore power samples follow a Chi-Squared ($\chi^2$) distribution, which we verify with our own measurements. We identify peaks at 600 MHz (5G n71) and 720 MHz (LTE) with Fast-Fourier Transforms of our potential timestream.
+		
+		We calibrate our AirSpy receiver by recording signals at a frequency of 609 MHz with varying temperature by submersion in liquid nitrogen, dry ice, air, ice water, and near-boiling water. We plot the variance of potential samples (equivalent to system temperature) in each submersion against their known temperatures, and find the Airspy's gain and receiver temperature to be $0.7055 \pm 0.0236$ bits$^2$/K and $940.76 \pm 6.31$ bits$^2$ with unweighted regression. We plot 256-bin spectra for each load temperature and obtain a mean gain of $0.0031 \pm 0.0004$ dB/K and a mean receiver temperature of $49.11 \pm 3.37$ dB in a flat region of the bandpass.
+
+	\end{abstract}
+
+	\section{Introduction}\label{sec:intro}
+
+		This lab focuses on radio signals. Radio waves are a core part of astronomy because of their omnipresence in the sky. The field was born in 1933, when Karl Jansky noticed that his antenna was detecting a peak every sidereal day, which he discovered was due to his antenna pointing at the densest part of the Milky Way, in the Sagittarius constellation~\citep{1933Natur.132...66J}. From then onward, radio astronomy became more and more popular, and was eventually what led to the discovery of the cosmic microwave background~\citep{1965ApJ...142..419P}. For this reason, an understanding of how to record, manipulate, and analyze radio data is fundamental to performing experiments in astronomy.
+		
+		The AirSpy is a device which can be used to collect radio frequency data for analysis. The data is recorded using a local oscillator (LO) which determines the central frequency of the device's bandpass, multiple amplifiers and an analog-to-digital (ADC) converter, resulting in a potential $E$ at a given time in bits. This potential is normally distributed.
+		
+		This signal in bits can be used to calculate the power $P$ by squaring the potential:
+		
+		\begin{equation}\label{eq:e-p}
+			P = E^2
+		\end{equation}
+		
+		Taking random samples from a Normal distribution and squaring them forms another type of distribution, called a Chi-Squared ($\chi^2$) distribution. This distribution has a number of degrees of freedom, which is equal to the number of random squared samples summed together to form the distribution. The PDF for the $\chi^2$ distribution is the following:
+		\begin{equation}\label{eq:chi2}
+			PDF_{\chi^2} = \frac{1}{2^{k/2}\Gamma(k/2)}x^{(k/2)}e^{-x/2}
+		\end{equation}
+		where k is the number of degrees of freedom, and $\Gamma$ is a Gamma distribution.
+		
+		When sampling data at a cadence (time interval) $\tau$, we can calculate the bandwidth $\Delta\nu$ and total time $t$ that they cover using the following formulae:
+		\begin{equation}\label{eq:dv}
+			\Delta\nu = 1 / 2\tau
+		\end{equation}
+		\begin{equation}\label{eq:t}
+			t = N\tau
+		\end{equation}
+		where N is the number of samples taken.
+		
+		Since temperature is the square of normally-distributed potential, we know that it follows a $\chi^2$ distribution. Because of this, the uncertainty of our temperature measurements from taking N samples can be calculated using the following formula:
+		\begin{equation}\label{eq:T-uncert}
+			\frac{\sigma_T}{T} = \sqrt{2/N}
+		\end{equation}
+		
+		We can substitute the terms from Equations~\ref{eq:dv} and~\ref{eq:t} into this to obtain the Radiometer Equation:
+		\begin{equation}\label{eq:radiometer}
+			\frac{\sigma_T}{T} = 1 / \sqrt{t\Delta\nu}
+		\end{equation}
+		which gives the fractional uncertainty in the temperature due to statistical error.
+		
+		With these equations in mind, we aim to investigate radio signals at a variety of frequencies and temperatures. Varying the frequencies to specific bands should allow the detection of certain temperature peaks, demonstrating the presence of a signal at that frequency. Varying the temperature will allow us to compare the temperature obtained from measurements (in bits$^2$) to the observed temperature of the AirSpy, and thus to calibrate the device. Calibrating a sensor is a fundamental part of being able to understand the data obtained from it, as the process allows for the calculation of a relation between known and/or observed data and recorded data. Namely, calibration would allow us to find the temperature of the AirSpy's receiver, as well as its gain, that is, the relation between the change in temperature in bits$^2$ calculated from ADC data and the change in load temperature in Kelvin.
+		
+		We present our first observations and peak detection in Section~\ref{sec:obs}, the method for varying temperature and our data manipulations in Section~\ref{sec:reduc}, the analysis of our results in Section~\ref{sec:anal}, and discuss our process and results in Section~\ref{sec:disc}.
+
+  \section{Observations \& Data}\label{sec:obs}
+  
+  			As a short note, all of the data mentioned in this section was recorded on November 12. 2026, between 18:00 and 19:00 EDT, during our first session for this lab.
+
+		\subsection{Power, Chi-Squared Distributions, and Temperature}\label{ssec:power-chi2}
+			
+			We begin by recording some test data with the AirSpy device. We measure 5,000,000 samples at a 5M sampling rate with the local oscillator (LO) set to 716 MHz. The full terminal command is shown below:
+			\begin{verbatim}
+$ airspy_rx -f 716 -a 1 -t 4 -v 15 -m 15 
+  -l 14 -n 5000000 -d -r <filename>
+			\end{verbatim}
+			\begin{figure}
+			\plotone{42-potential(1).png}
+			\caption{Potential of 524,288 samples from the AirSpy device with LO = 716 MHz (left), and distribution of their potential overplotted with a Gaussian distribution using the potential mean and standard deviation (right).}
+			\label{fig:42-potential}
+			\end{figure}
+			
+			AirSpy data is typically very inconsistent in the first tens of thousands of samples because of the device starting up, so we skip the first 500,000 samples for safe measure, and select the following 524,288 ($2^{19}$) samples for simpler Fourier analysis. We notice that the mean potential is slightly shifted to positive values, which is a systematic error from the AirSpy. We correct this error by subtracting the mean from all samples. Figure~\ref{fig:42-potential} shows the distribution of this potential using our $2^{19}$ samples (left). We also plot a histogram of this data, and overplot a Gaussian distribution with the data's mean and standard deviation (right).
+			
+			While the points on the left plot do not seem to show any particular pattern throughout samples, we notice that the potential follows a nearly perfect Gaussian distribution, with the bins near 0 following a slightly less bell-shaped change compared to expected.
+			
+			We can obtain power from potential by squaring it, as shown in Equation~\ref{eq:e-p}, and can test our distribution by taking random power samples. Since these are random samples of the squares of normally-distributed data, we expect the samples to follow a $\chi^2$ distribution (see Equation~\ref{eq:chi2}), where the number of degrees of freedom is the number of random power samples summed together. 
+			
+			The original data is already ``random'' between adjacent samples, so we decide to perform sums on adjacent samples. This is done using an in-house \texttt{adj\_sum} method, for which the code can be found in Appendix~\ref{code:adj-sum}.
+			\begin{figure}
+				\plotone{42-chi2(1).png}
+				\caption{Distribution of the sum of $n$ adjacent power values obtained by squaring our original 524,288 potential samples, overplotted with a $\chi^2$ distribution with $n$ degrees of freedom.}
+				\label{fig:42-chi2}
+			\end{figure}
+
+			We perform sums with 1, 2, 4, 10, and 100 adjacent samples over our original 524,288 power samples, and create histograms of the obtained distributions in Figure~\ref{fig:42-chi2}. Histograms are complemented by $\chi^2$ distributions with their respective degrees of freedom using the \texttt{scipy.stats.chi2} methods. While the 1, 2, and 4 adjacent sum plots show a very strong $\chi^2$ distribution with their respective degrees of freedom, this does not hold as much for the 10 and 100 adjacent sums. We can notice on the 10 adjacent sum plot that the density of sums above 40,000 bits$^2$ does not decrease as much as expected, and that the bins below 70,000 bits$^2$ for 100 adjacent sums are significantly more present than expected, by a factor of up to 2 orders of magnitude in probability density. This plot also shows a peak around 80,000 bits$^2$, while the $\chi^2$ distribution expects one around 100,000 bits$^2$. The reasons for this are discussed in Section~\ref{ssec:chi2-disc}; they may be caused by a random error because of summing adjacent samples instead of purely random samples.
+			
+			\begin{figure}
+				\plotone{42-avg_temp(1).png}
+				\caption{Temperature samples averaged over 1024 power samples.}
+				\label{fig:42-avg_temp}
+			\end{figure}
+			
+			We also investigate the average power over sets of 1024 samples from our data, as shown in Figure~\ref{fig:42-avg_temp}. We notice that the average temperature remains consistent over time, with a moderately large spread in the 800-1000 bit$^2$ range. Since we are averaging over 1024 samples each taken at a 200ns cadence, the amount of time that each temperature covers is 204800ns. The bandwidth $\Delta\nu$ is calculated using Equation~\ref{eq:dv}. We calculate a mean and standard deviation, and a fractional uncertainty using the Radiometer Equation (Equation~\ref{eq:radiometer}), which are as follows:
+			\begin{itemize}
+				\item $\Delta\nu = 2.5$ MHz
+				\item $\mu = 918.84$ bits$^2$
+				\item $\sigma = 47.29$
+				\item $\frac{\sigma_T}{T} = 0.04491$ (Radiometer Equation)
+				\item $\sigma_{RE} = 40.61$ (Radiometer Equation)
+			\end{itemize}
+						
+			\subsection{Fourier Analysis}\label{ssec:43-fourier}
+			
+				We now focus on performing Fourier transforms on similar data, this time with frequencies known to be used for communications. Because of this, a Fourier transform of the data should return a peak at that frequency. We decide to focus on two peaks: at 720 MHz (LTE cell band), and 600 MHz (n71, one of the lowest-frequency 5G bands!)
+				
+			\begin{figure*}
+				\plotone{43-fourier.png}
+				\caption{Temperature spectra at frequencies in the 600 MHz (left) and 720 MHz (right) ranges, obtained from AirSpy potential samples at these freqencies with Fourier transforms ($\Delta\nu=2048$). 1\% uncertainties calculated from the Radiometer Equation overplotted on both spectra.}
+				\label{fig:43-fourier}
+			\end{figure*}
+			
+			Using Equation~\ref{eq:T-uncert}, we can calculate the fractional uncertainty of temperature for both spectra. We want to achieve a fractional uncertainty of $0.01$. Thus, rearranging:
+			\begin{equation}
+				N = 2 \cdot 10^4
+			\end{equation}
+			
+			We want to take 4096 samples for FFT to show clear frequency peaks, so we need at least 81,920,000 samples to achieve a fractional uncertainty of 1\%.
+				
+			So, we record 100,000,000 samples at a 5M sampling rate for each peak. We perform the same data manipulations similar to Section~\ref{ssec:power-chi2} but skip the first 500,000 samples and select exactly 81,920,000 samples. We find that both bands resemble a Gaussian distribution, although not as strongly as the 716 MHz samples.
+				
+			We perform Fourier transforms on the potential data using \texttt{numpy.fft.fft}, with 2048 samples for each FFT so as to get 1024 bands and get well-defined peaks. The main code for this calculation is given in Appendix~\ref{code:fourier}. We average the FFT results for each block of 2048 samples, and plot the results in Figure~\ref{fig:43-fourier}. The Radiometer Equation yields a fractional uncertainty of 1\%.
+				
+			In both cases, we find that there is a noticeable peak at 600 MHz and 720 MHz as expected. The 720 MHz peak is significantly quieter than the 600 MHz peak, near 70 dB against over 85 dB. There are multiple possible reasons for this, the first being that the 600 MHz timestream was taken after recording ice water data for Section~\ref{sec:reduc}. The load temperature affects the dB temperature measured, but we do not yet know how significant load temperature is and will come back to this idea later. The other main reason is that these measurements were made in Sidney Smith Hall at the University of Toronto, which is a building which some of our group members have had significant troubles getting cell service in, usually not getting any service or either 3G or 5G; the LTE option is skipped entirely! It is therefore possible that Sidney Smith Hall causes a systematic error for LTE bands which significantly reduces the amplitude of that frequency's peak temperature.
+			
+			We also notice that our spectra consistently have a sharp peak at the edges of the spectrum. This is especially noticeable in the 600 MHz spectrum, where this spike has a larger temperature than the frequencies in the bandpass. Although the amplitude of a spike is random, the spike itself is a systematic error due to DC offset in the data collected with the AirSpy receiver. DC offset is effectively the mean location of the centre of the wave data. If the wave was centred at 0, there would be no DC bias and no spike in the spectrum. This systematic error does not affect the rest of the data in the spectrum, which is why we keep it here (and in other spectrum plots) for the sake of demonstration.
+				
+
+  \section{Data Reduction \& Methods}\label{sec:reduc}
+  
+    Data mentioned in this section was recorded during the last 3 lab sessions, between 18:00 and 19:00 EDT. While we did not use the same AirSpy receiver every time, we ensured that the one we chose had minimal RFI by checking with a test spectrum which we knew should not have any peaks. If there were any major peaks, we would switch out the AirSpy for another.
+  
+  	We now focus on analyzing the effects of varying the load temperature. We have access to 5 temperature sources: liquid nitrogen (77K), dry ice (195K), ice water (277.9K), air (296K), and hot water. Temperatures are estimated for liquid nitrogen, dry ice and air based on typical temperatures for them, and measure temperatures for ice and hot water with a thermometer. We immerse the AirSpy into the fluid, ensuring to protect the detector from liquid contact by wrapping it in a glove for liquid fluids. For each, we record 50 million samples with the local oscillator set to 609 MHz. We ensure to drop the first 1.5 million samples for reasons mentioned in Section~\ref{ssec:power-chi2}. We check our data for RFI by plotting the potential measurements on the first 2$^{23}$ samples after the 1.5 millionth, and checking that the distribution is normal. We manage to record 2 timestreams using hot water as it cooled, giving us two sample sets at 351.5K and 342.9K. All other immersions were recorded once, giving us a total of 6 timestreams.
+  	
+  	We estimate system temperature through variances for each timestream over 5 chunks of 2 million samples using \texttt{numpy.var} to calculate an average system temperature and a standard error for it. We chose 2 million samples so that the we would have a statistical uncertainty of 0.1\% on each variance calculation using Equation~\ref{eq:T-uncert}. This statistical uncertainty is converted from fractional to absolute, propagated in quadrature and added to the standard error of the variance for each timestream. The results of this data processing are shown in Table~\ref{tab:var-t}. Statistical and random errors add up to approximately 1.1\% of the mean variance for each timestream.
+  	
+  	\begin{deluxetable*}{cc|ccc}[t]
+			\tablecaption{Fluid and associated temperatures, with system temperature (temp.; variance), including derived uncertainties from the variance calculations and statistical error (see Equation~\ref{eq:T-uncert}).
+			\label{tab:var-t}}
+			\tablehead{
+			\colhead{\textbf{Fluid}} & \colhead{\textbf{Temperature [K]}} \vline & \colhead{\textbf{Temp. [bits$^2$]}} & \colhead{\textbf{Temp. Error [bits$^2$]}} & \colhead{\textbf{Statistical Error [bits$^2$]}}
+			}
+			\startdata
+			\textbf{Liquid nitrogen} 	& 	77 			&		994.35		& 	8.24 		& 	2.22 \\
+			\textbf{Dry ice} 						& 	195 		&		1080.04	& 	10.18		& 	2.42	\\
+			\textbf{Ice water} 				& 	277.9 	&		1216.15	& 	11.62		& 	2.72	\\
+			\textbf{Air} 								& 	296 		&		1172.38	& 	11.35		& 	2.62	\\
+			\textbf{Hot water (1)} 		& 	342.9 	&		1177.14	& 	11.52		& 	2.63	\\
+			\textbf{Hot water (2)} 		& 	351.5 	&		1193.69	& 	11.00		& 	2.67 	\\
+			\enddata
+		\end{deluxetable*}	
+		
+  	We then calculate the average temperature in bits$^2$ over 8192 consecutive samples in each timestream to ensure that our measurements remain consistent throughout. This is shown in Figure~\ref{fig:45-t-time}. We notice a slight decrease of temperature over time, which is expected due to the AirSpy's ADC heating up during data collection. However, this error seems to be systematic with each sample collection, affecting each set similarly. However, we also notice that the ice water (4.9C) measurements are higher than any oher as in Table~\ref{tab:var-t}, suggesting that this recording is an outlier. A similar conclusion can be drawn for air, whose gap in bit$^2$ temperature compared to hot water (1) seems very low compared to that between both hot water values. We will continue data analysis without these recordings, leaving us with 4 data points.
+  	
+  	\begin{figure}
+			\plotone{45-t-time.png}
+			\caption{Distribution of the sum of $n$ adjacent power values obtained by squaring our original 524,288 potential samples, overplotted with a $\chi^2$ distribution with $n$ degrees of freedom.}
+			\label{fig:45-t-time}
+		\end{figure}
+		
+  \section{Data Analysis \& Modeling}\label{sec:anal}
+  
+  	\subsection{Receiver Temperature}\label{ssec:receiver-t}
+			
+			We decide to omit the air and ice water data points as they seem to be outliers, and plot the results from Table~\ref{tab:var-t} in Figure~\ref{fig:45-lsq}. The fit on the left is using an unweighted least squares in-house method (see Appendix~\ref{code:lsq}), while the right plot contains a weighted least squares fit calculated using \texttt{statsmodels.api}'s \texttt{WLS} class. Errors are derived from the covariance matrices of the fits, found with \texttt{numpy.polyfit} for the unweighted case and \texttt{statsmodels} directly for the weighted case. We notice that both fits are similar in their slope and intercept, but that the unweighted method has lower errors. This result suggests that the effect of the decreasing bit$^2$ temperature with time is similar for all load temperatures, and is therefore a systematic error. Thus, we continue any further data analysis with unweighted linear least squares fitting.
+			
+			The slope of the least squares fit represents the gain of the AirSpy, that is, by how many bits$^2$ the measured system temperature increases when the load temperature increases by 1K. This is effectively the effect of the terminator's temperature. The intercept is the thermal ``noise'' caused by the CMB, the atmosphere, RFI, but also and most importantly the receiver temperature. Overall, this means that our measurements are severely more affected by the receiver temperature than by the thermal load itself, with between 78\% (hot water (2)) and 94\% (liquid nitrogen) of the system temperature being caused by receiver temperature, with a decreasing trend in this fraction with increasing load temperature.
+				\begin{figure*}
+					\plotone{45-lsq.png}
+					\caption{Evolution of bit$^2$ temperature of Airspy samples with load temperature, fitted with unweighted (left) and weighted (right) linear least squares models. The best-fit lines show strong closeness to the data, with errors below 4\% for the slope and below 1\% for the intercept in both cases.}
+					\label{fig:45-lsq}
+				\end{figure*}
+				
+		\subsection{Spectral Properties}\label{ssec:spectra}
+		
+			\begin{figure}
+				\plotone{46-fourier.png}
+				\caption{Evolution of dB signal temperature of Airspy spectra with load temperature. There is a clear increasing trend of signal intensity with load temperature in the bandpass central region.}
+				\label{fig:46-fourier}
+			\end{figure}
+			
+			We perform similar spectral manipulations to Section~\ref{ssec:43-fourier} with FFTs to obtain a spectrum for each load temperature. We select 3 groups of 10,240,000 samples for each timestream and average the samples to mitigate the effects of the ADC heating up; we know from Equation~\ref{eq:T-uncert} that our fractional uncertainty will be of 1\% if we decide to use 512 value chunks in our FFTs. The spectra generated by these calculations are shown in Figure~\ref{fig:46-fourier}. In the central section in the bandpass, we notice a clear increase in the dB temperature of the signal with increasing load temperature (the two hot water spectra are really close because of their minimal temperature difference, but the lower temperature one is still visible under the higher temperature one).
+			
+			With these 256 bands in each spectrum, we have 256 sets of 4 points on which we can perform a linear regression similar to Section~\ref{ssec:receiver-t} to calibrate our AirSpy receiver over its bandpass. This is done by repeatedly calling our in-house \texttt{least\_squares} method (see Appendix~\ref{code:lsq}) and appending all fit parameters to an array. Errors are also estimated for each fit using the covariance matrix from \texttt{numpy.polyfit}, and is added to the 1\% fractional uncertainty from Equation~\ref{eq:T-uncert}. We then plot the fit slopes and intercepts in two separate graphs against frequency, as shown in Figure~\ref{fig:46-fits}. The frequency axis is relative to the centre of the bandpass.
+		
+			\begin{figure*}
+				\plotone{46-fits.png}
+				\caption{Evolution of Airspy gain (left) and receiver temperature (right) from spectra with load temperature. The receiver temperature follows a similar shape as the bandpass itself, while the gain is near 0 at the edges, increases linearly 2 to 1 MHz to the right of the centre, and remains moderately constant until 1 MHz to its right.}
+				\label{fig:46-fits}
+			\end{figure*}	
+			
+			While the gain plot (left) has large errors at the sides of the bandpass, the shape can still be discussed. The gain seems to be near 0 dB at the edges of the spectrum, and increases with the bandpass' sides. The left side increases linearly until it reaches approximately 0.003 dB at 1 MHz to the left of the bandpass' central frequency. The gain then has a light increase, before it decreases back down near 0 dB from 2 MHz to the right and onward.
+			
+			The receiver temperature has significantly less fit error, and significantly resembles the shape of the temperature spectrum. This is expected, as we concluded in Section~\ref{ssec:receiver-t} that the receiver temperature was significantly more important in the measured temperature than the AirSpy's gain.
+			
+			We also estimate the gain in the central region between 0 MHz and 1 MHz (bands 128 to 230), which has low variability for both the gain and receiver temperature. We find an average gain of $0.0031 \pm 0.0004$ dB, and an average receiver temperature of $49.11 \pm 3.37$ dB, in the central region of the bandpass. These averages were calculated using a weighted average based on the fractional uncertainty of each point used, and the error on the standard deviation of the points.
+			
+			A potential reason for the very large error in the AirSpy gain near 1.7 MHz to the right of the centre of the bandpass is suggested in Section~\ref{ssec:cal-disc}.
+				
+  \section{Discussion}\label{sec:disc}
+  
+  	The culminating point of this lab is thus having calibrated our AirSpy radio receiver. We have found the conversion between bit$^2$ temperature from measurements and temperature in Kelvin ($0.7055 \pm 0.0236$ bits$^2$/K), as well as the amount of that bit$^2$ temperature due to the receiver's temperature ($940.76 \pm 6.31$ bits$^2$). We also have the gain of the device (in dB/K) and the receiver's temperature (in dB) at all frequencies covered by the bandpass, as shown in Figure~\ref{fig:46-fits}. With these calibrations complete, we are now ready to use our AirSpy for any measurements in its range! We are now able to convert between temperature analog and digital units, and know the effect of the receiver's temperature on our measurements.
+  	
+  	With our newly-made calibration and the very low significance of load temperature compared to other temperature sources, we can also suggest that the significantly lower amplitude of the 720 MHz peak compared to the 600 MHz one in Figure~\ref{fig:43-fourier} was most likely not caused by the load temperature. Rather, it is most likely caused by the signal being of much lower intensity, which could be due to destructive interference between multiple 720 MHz waves at Sidney Smith Hall.
+  	
+  	Our results are however not flawless. There are multiple points to make on their reliability because of errors and our method.
+  	
+  	\subsection{Chi-Squared Distribution Discrepancies}\label{ssec:chi2-disc}
+  	
+  		The lower degree-of-freedom $\chi^2$ distributions from Figure~\ref{fig:42-chi2} are well-respected by our data. However, this closeness is lost with increasing degrees of freedom, with the 100-degree-of-freedom samples having a much lower peak value and overall lower values than the expected $\chi^2$ distribution. 
+  		
+  		The main justification for this is that the spread of the samples is very large, meaning that the probability density of each histogram bin is significantly smaller with 100 degrees of freedom than with lower degrees. This means that a small discrepancy becomes very easy to obtain with our low amount of samples. It is possible that increasing the sample size would help with this issue. 
+  		
+  		Another potential reason is that there is some random error associated with our sample selection: it is possible that adjacent samples are potentially only pseudo-random samples, if the signal detected has some overlap with the sampling rate, causing a certain number of nearby points to have similar values (in this case, lower than expected). One way to alleviate this could be to perform random sampling using a library such as \texttt{numpy.random} instead of using adjacent samples. A very quick extension to our work would be to apply this to our current timestreams and compare, as well as repeat both methods on a larger timestream with more samples.
+  		
+		\subsection{Spikes in Edges of Spectra}\label{ssec:fourier-spikes}
+  		
+  		The spikes at the edges of spectra were an interesting finding for us. While they do not affect the rest of the data, we still thought about potential ways to eliminate this error, aside from the simple solution of omitting the first and last few spectral bins. Before understanding what DC offset was in detail, we thought to use a window function, which is a type of function which rises to 1 at 0 and decreases down to 0 some distance away from the origin. The data samples creating the waveform used in FFT are multiplied by the window function to flatten the edges of the waveform, which typically reduces the amount of noise in the transform. However, after learning about DC bias and understanding that the spike is caused by a vertical offset of the waveform, we deduced that a window function would not eliminate the spike.
+  		
+  		An interesting extension (although less significant because we mostly focus on data in the bandpass!) would be to find a method to subtract the vertical offset caused by DC bias before performing FFTs. This should remove the spikes at the edges of our spectra.
+  		
+		\subsection{Calibration Limitations}\label{ssec:cal-disc}
+
+			Our calibration was the core part of this experiment, but falls short in a few but solvable ways.
+			
+			First, our fit depends on few data points. While this is not necessarily a large issue given the spread of temperatures, having more points could yield a more accurate fit. This could be done by using other types of cryogenics (potentially less accessible) and cooling hot water (much more accessible) to complement our current data.
+			
+			Second, the reason why we have fewer points than anticipated is because of removing ice water and air measurements because of their inconsistently high bit$^2$ temperatures. We tried to record ice water samples over multiple lab sessions, only for all of them have similar values to the ones presented in Table~\ref{tab:var-t}. This was also done with air measurements, with the same conclusion. We do not yet know why this is the case, especially since the issue seems local to the 270-300K range. A strong extension to uncover potential reasons for this could be to record more data in that temperature range, using cooling hot water as well as heating cold water. This would allow us to have more data points between our current ice water and hot water, which could show around what temperature this discrepancy starts to happen.
+			
+			Finally, our spectra and fits in Figures~\ref{fig:46-fourier} and~\ref{fig:46-fits} respectively bin many frequencies together, at only 256 spectral bins. While this does not seem to cause any issues, it is possible that such a low number of bins dissimulates some of the properties in very thin frequency ranges. This means that there is a chance that our calibration is not as accurate as it could be. This could also potentially cause some lack of accuracy in some spectral bins, which would in turn affect the temperature fit and explain the significant errors of points at the sides of the bandpass (around 1.7 MHz to the left and right of the centre). The main reason why we selected so few bins was to ensure that the radiometer equation uncertainty would not be too significant (below or equal to 1\%). The number of bins was bottlenecked by our lower number of available samples, since we decided to average them out to mitigate the effects of the decreasing average temperature shown in Figure~\ref{fig:45-t-time} instead. The simple solution would therefore be to increase the number of samples taken, so that sample averages can still be taken all the while having more samples to use in our FFTs.\\
+  
+	\begin{contribution}
+	
+		The data collection was performed by all members. Setting up the AirSpy I/O and recording the measurements using WSL was done  by Luna, while Ömer handled the terminator when varying the load temperature. Cooper and Guillaume ensured the process of each lab session went through as expected.
+	
+		All of the code for this report was written by Luna, and shared with other members of the group in the group's GitHub repository.\footnote{\href{https://github.com/flypt7/AST326-Practicals}{https://github.com/flypt7/AST326-Practicals}}
+		
+		All members prepared their own sections in the group presentation slideshow, and presented them.
+	
+		No generative AI was used at any point in the code writing for this report, or for the report itself.
+	\end{contribution}
+	
+	\bibliography{report}
+	
+  \appendix
+  
+  \section{Adjacent sum calculation}\label{code:adj-sum}
+  
+  	Below is the code used to calculate the sum of \texttt{ct} adjacent samples from \texttt{data} used to calculate the samples for Figure~\ref{fig:42-chi2}. This code gets really slow as \texttt{ct} and \texttt{data} increase, likely because it does not use any native Python methods for summing, so the for loop has to be interpreted as Python instead of \texttt{sum} being written in C (I have slightly lost my habits with Python because of using C myself for other courses!)
+  
+		\begin{verbatim}
+def adj_sum(data, ct):
+    """
+    Return NumPy array of ct-summed values from data. Length of array will be 
+    len(data) - (ct - 1).
+    ct should be positive and non-zero.
+    """
+    adjs = []
+    for i in range(len(data[ct-1:])):
+        curr_sum = 0
+        
+        for j in range(i, i + ct):
+            curr_sum += data[j]
+        
+        adjs.append(curr_sum)
+    
+    return np.array(adjs)
+		\end{verbatim}
+		
+	\section{Fast Fourier	Transform Calculations}\label{code:fourier}
+	
+		Below is the skeleton of the code for Fast Fourier Transform calculations. This is the exact copy of the code run for the FFTs in Section~\ref{ssec:43-fourier}, while the ones in Section~\ref{ssec:spectra} use a slightly modified one for individual load temperatures. The number of samples to cover with FFT calculations is set as \texttt{fft\_spl}, and the size of FFT chunks as \texttt{fft\_size}. Both timestreams (here \texttt{data\_600} and \texttt{data\_720} for the 600 MHz and 720 MHz timestreams respectively) are spliced according to sample size, and split again in chunks of \texttt{fft\_size} length, on which \texttt{numpy.fft.fft} are called. The amplitude of the signal is calculated by summing the squares of the real and imaginary terms returned by the FFT, and are averaged and appended to \texttt{avg\_power}. All further plotting is done with data in \texttt{avg\_power}, which is am array of 2 arrays, each with the amplitude of \texttt{fft\_spl} / \texttt{fft\_size} bands for the 600 MHz and 720 MHz timestreams respectively.
+	
+		\begin{verbatim}
+fft_spl = 81920000
+
+fft_subspls = [data_600[500000:fft_spl+500000], data_720[500000:fft_spl+500000]]
+
+fft_size = 4096
+
+cuts = []
+powers = []
+avg_power = []
+
+for subspl in fft_subspls:
+    j = 0
+    subspl_cuts = []
+    while j < spl_size - fft_size:
+        subspl_cuts.append(subspl[j:j+fft_size])
+        j += fft_size
+
+    ffts = [] 
+
+    for spl in subspl_cuts:
+        ffts.append(np.fft.fft(spl, n=fft_size))
+
+    subspl_powers = []
+
+    for fft in ffts:
+        elems = []
+        for elem in fft:
+            elems.append(elem.real ** 2 + elem.imag ** 2)
+        subspl_powers.append(elems)
+        
+    subspl_powers = np.array(subspl_powers)
+
+    avg_power.append(np.mean(subspl_powers, axis=0))
+    cuts.append(subspl_cuts)
+    powers.append(subspl_powers)
+		\end{verbatim}
+
+	\section{Linear Least Squares Method}\label{code:lsq}
+	
+		Below is our in-house linear least squares method. It takes the values of the independent variable (\texttt{x\_arr}) and the dependent variable (\texttt{y\_arr}) as \texttt{numpy.ndarray}s of \texttt{N} elements, and calculates the minimizing solution to the problem. The slope and intercept are returned as a tuple. Namely, it is used to obtain the unweighted fit in Figure~\ref{fig:45-lsq} and all the fits leading to the spectral calibation in Figure~\ref{fig:46-fits}, and complemented by \texttt{numpy.polyfit} for error calculations from the covariance matrix the function returns.
+	
+		\begin{verbatim}
+def least_squares(x_arr, y_arr, N):
+    """
+    Return a tuple of gradient (m) and constant (c) for linear 
+    regression using values from arrays x_arr and y_arr.
+    Both arrays contain N entries.
+    """    
+    x_arr2 = x_arr ** 2
+    xy_arr = x_arr * y_arr
+    
+    sum_x = np.sum(x_arr)
+    sum_y = np.sum(y_arr)
+    sum_x2 = np.sum(x_arr2)
+    sum_xy = np.sum(xy_arr)
+    
+    det = (N * sum_x2 - sum_x ** 2)**(-1)
+
+    m = det * (sum_xy * N - sum_y * sum_x)
+    c = det * (sum_y * sum_x2 - sum_xy * sum_x)
+
+    return (m, c)
+		\end{verbatim}
+
+\end{document}
